@@ -2,9 +2,13 @@ package com.example.banglagan.data
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "songs") // টেবিলের নাম
+@Entity(
+    tableName = "songs",
+    indices = [Index(value = ["external_id"], unique = true)]
+) // টেবিলের নাম; external_id-তে unique index সার্ভার সিঙ্কে duplicate আটকায়
 data class Song(
     @PrimaryKey(autoGenerate = true)
     val id: Int = 0, // গানের ইউনিক আইডি
@@ -46,6 +50,9 @@ data class Song(
     val videoUrl: String? = null,
 
     @ColumnInfo(name = "notes") // নতুন ফিল্ড: অতিরিক্ত তথ্য বা গানের প্রেক্ষাপট
-    val notes: String? = null
+    val notes: String? = null,
+
+    @ColumnInfo(name = "external_id") // Web API / Neon work ID (যেমন WORK000001); লোকাল গানে null
+    val externalId: String? = null
 )
 

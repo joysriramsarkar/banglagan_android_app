@@ -7,6 +7,14 @@ plugins {
     id("kotlin-kapt")
 }
 
+// Web API base URL (server side reads Neon — credentials never ship in the APK).
+// Override with BANGLAGAN_API_BASE_URL env var or -Pbanglagan.apiBaseUrl property.
+val apiBaseUrl: String = (
+    System.getenv("BANGLAGAN_API_BASE_URL")
+        ?: project.findProperty("banglagan.apiBaseUrl")?.toString()
+        ?: "https://banglagan.vercel.app"
+).trim().trimEnd('/')
+
 android {
     namespace = "com.example.banglagan"
     compileSdk = 36 // আপনি চাইলে আপনার SDK ভার্সন অনুযায়ী পরিবর্তন করতে পারেন
@@ -15,13 +23,14 @@ android {
         applicationId = "com.example.banglagan"
         minSdk = 21 // নূন্যতম SDK ভার্সন
         targetSdk = 36 // টার্গেট SDK ভার্সন
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
     buildTypes {
         getByName("release") { // getByName("release") ব্যবহার করা একটি সাধারণ এবং সঠিক পদ্ধতি

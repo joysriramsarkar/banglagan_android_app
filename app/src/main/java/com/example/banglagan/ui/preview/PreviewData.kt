@@ -31,6 +31,7 @@ class FakeSongDao : SongDao {
     override fun getSongById(songId: Int): Flow<Song?> = flowOf(
         Song(id = songId, title = "কফি হাউসের সেই আড্ডাটা ($songId)", artistName = "মান্না দে", albumName = "Single", lyricist = "গৌরীপ্রসন্ন মজুমদার", composer = "সুপর্ণকান্তি ঘোষ", era = "আধুনিক", genre = "আধুনিক বাংলা", lyrics = "কফি হাউসের সেই আড্ডাটা আজ আর নেই...", isFavorite = true, releaseYear = 1983, notes = "একটি কালজয়ী গান", audioUrl = null, videoUrl = null)
     )
+    override suspend fun getSyncedSongs(): List<Song> = emptyList()
     override suspend fun insertSong(song: Song) {}
     override suspend fun insertAllSongs(songs: List<Song>) {}
     override suspend fun updateSong(song: Song) {}

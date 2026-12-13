@@ -1,7 +1,11 @@
 package com.example.banglagan.data.v2
 
 /**
- * Data Transfer Objects (DTOs) for communicating with Gandatabase V2 / Banglagan API
+ * Data Transfer Objects (DTOs) for communicating with Gandatabase V2 / Banglagan API.
+ *
+ * Field names mirror the web API (the v2 routes under
+ * `banglagan/src/app/api/v2/` + `banglagan/src/types/v2.ts`); parsed manually in
+ * [BanglaGanApiClient] (no serialization dependency).
  */
 data class WorkDto(
     val id: String,
@@ -13,7 +17,11 @@ data class WorkDto(
     val year: Int? = null,
     val genre: List<String> = emptyList(),
     val lyrics_preview: String? = null,
-    val copyright_status: String? = null
+    val copyright_status: String? = null,
+    val subtype: String? = null,
+    val parjaay_category: String? = null,
+    val subjects: List<String> = emptyList(),
+    val tags: List<String> = emptyList()
 )
 
 data class ArtistDto(
@@ -38,4 +46,14 @@ data class ApiResponse<T>(
     val total: Int = 0,
     val data: T? = null,
     val error: String? = null
+)
+
+/** Extra fields fetched per-work from `/api/v2/works/{id}` (recordings + full lyrics). */
+data class EnrichedWork(
+    val artistNames: String? = null,
+    val audioUrl: String? = null,
+    val videoUrl: String? = null,
+    /** Full lyrics when public-domain, otherwise the preview text. */
+    val lyricsText: String? = null,
+    val lyricsIsPreview: Boolean = false
 )

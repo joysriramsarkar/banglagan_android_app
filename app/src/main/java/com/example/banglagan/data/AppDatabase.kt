@@ -4,12 +4,13 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-@Database(entities = [Song::class], version = 1, exportSchema = false) // এন্টিটি এবং ভার্সন উল্লেখ করুন
+@Database(entities = [Song::class], version = 2, exportSchema = false) // এন্টিটি এবং ভার্সন উল্লেখ করুন
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun songDao(): SongDao // আপনার DAO এখানে ডিক্লেয়ার করুন
@@ -17,6 +18,20 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         @Volatile // এই ভেরিয়েবলের মান সব থ্রেডে একই থাকবে
         private var INSTANCE: AppDatabase? = null
+
+        /**
+         * v1 -> v2: সার্ভার সিঙ্কের জন্য external_id কলাম (+ unique index)।
+         * পুরনো লোকাল গানগুলো অপরিবর্তিত থাকে (external_id = null)।
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE songs ADD COLUMN external_id TEXT")
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_songs_external_id " +
+                        "ON songs(external_id)"
+                )
+            }
+        }
 
         fun getDatabase(
             context: Context,
@@ -31,6 +46,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "bangla_song_database" // আপনার ডাটাবেস ফাইলের নাম
                 )
                     // .fallbackToDestructiveMigration() // মাইগ্রেশন স্ট্র্যাটেজি, ভার্সন বাড়লে আগের ডাটা মুছে নতুন করে তৈরি করবে
+                    .addMigrations(MIGRATION_1_2)
                     .addCallback(DatabaseCallback(scope, context)) // ডাটাবেস তৈরি হওয়ার পর প্রাথমিক ডাটা যোগ করার জন্য কলব্যাক
                     .build() // <--- .build() এখানে থাকবে
                 INSTANCE = instance // <--- INSTANCE এখানে এসাইন হবে

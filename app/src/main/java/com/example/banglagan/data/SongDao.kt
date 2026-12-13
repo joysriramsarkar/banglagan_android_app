@@ -19,6 +19,10 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE id = :songId")
     fun getSongById(songId: Int): Flow<Song?>
 
+    // সার্ভার থেকে সিঙ্ক করা গানগুলো (external_id আছে) — পুনঃসিঙ্কে মেলানোর জন্য
+    @Query("SELECT * FROM songs WHERE external_id IS NOT NULL")
+    suspend fun getSyncedSongs(): List<Song>
+
     // একটি নতুন গান যোগ করার জন্য
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSong(song: Song)
@@ -35,15 +39,18 @@ interface SongDao {
     @Delete
     suspend fun deleteSong(song: Song)
 
-    // গান সার্চ করার জন্য (গীতিকার ও সুরকার সহ)
+    // গান সার্চ করার জন্য (গীতিকার, সুরকার, সাল ও গানের কথার লাইন সহ)
     @Query("SELECT * FROM songs WHERE " +
             "LOWER(song_title) LIKE '%' || LOWER(:query) || '%' OR " +
             "LOWER(artist_name) LIKE '%' || LOWER(:query) || '%' OR " +
             "LOWER(album_name) LIKE '%' || LOWER(:query) || '%' OR " +
             "LOWER(lyricist_name) LIKE '%' || LOWER(:query) || '%' OR " +
             "LOWER(composer_name) LIKE '%' || LOWER(:query) || '%' OR " +
-            "LOWER(genre) LIKE '%' || LOWER(:query) || '%' OR " + // <-- গানের ধরণ যোগ করা হলো
-            "LOWER(era) LIKE '%' || LOWER(:query) || '%' " +      // <-- গানের যুগ যোগ করা হলো
+            "LOWER(genre) LIKE '%' || LOWER(:query) || '%' OR " +
+            "LOWER(era) LIKE '%' || LOWER(:query) || '%' OR " +
+            "CAST(release_year AS TEXT) LIKE '%' || :query || '%' OR " +
+            "LOWER(lyrics) LIKE '%' || LOWER(:query) || '%' OR " +
+            "LOWER(notes) LIKE '%' || LOWER(:query) || '%' " +
             "ORDER BY song_title ASC")
     fun searchSongs(query: String): Flow<List<Song>>
 

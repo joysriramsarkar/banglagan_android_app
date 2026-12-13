@@ -1,12 +1,18 @@
 package com.example.banglagan
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -25,13 +31,36 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            BanglaGanTheme {
+            val appContext = LocalContext.current
+            val prefs = remember(appContext) {
+                appContext.getSharedPreferences("banglagan_prefs", Context.MODE_PRIVATE)
+            }
+            // 0 = follow system, 1 = light, 2 = dark — persisted across launches.
+            var themeMode by remember { mutableIntStateOf(prefs.getInt("theme_mode", 0)) }
+            val darkTheme = when (themeMode) {
+                1 -> false
+                2 -> true
+                else -> isSystemInDarkTheme()
+            }
+            BanglaGanTheme(darkTheme = darkTheme) {
                 val application = LocalContext.current.applicationContext as? BanglaGanApplication
                 if (application != null) {
                     val songViewModel: SongViewModel = viewModel(
                         factory = SongViewModelFactory(application.repository)
                     )
-                    BanglaGanApp(songViewModel = songViewModel)
+                    // Neon-backed web API sync (auto if stale > 24h). Silent offline.
+                    LaunchedEffect(songViewModel) {
+                        songViewModel.maybeAutoSync(appContext)
+                    }
+                    BanglaGanApp(
+                        songViewModel = songViewModel,
+                        themeMode = themeMode,
+                        onThemeToggle = {
+                            val next = (themeMode + 1) % 3
+                            themeMode = next
+                            prefs.edit().putInt("theme_mode", next).apply()
+                        }
+                    )
                 } else {
                     ErrorScreen("Application context is not BanglaGanApplication.")
                 }
@@ -41,7 +70,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun BanglaGanApp(songViewModel: SongViewModel) {
+fun BanglaGanApp(
+    songViewModel: SongViewModel,
+    themeMode: Int = 0,
+    onThemeToggle: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val currentBackStack by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStack?.destination?.route
@@ -49,7 +82,7 @@ fun BanglaGanApp(songViewModel: SongViewModel) {
     Scaffold(
         topBar = {
             val title = when {
-                currentRoute == AppDestinations.HOME_ROUTE -> "বাংলা গানের সংগ্রহ"
+                currentRoute == AppDestinations.HOME_ROUTE -> "বাংলা গান"
                 currentRoute == AppDestinations.SONG_LIST_ROUTE -> "সব গান"
                 currentRoute == AppDestinations.FAVORITES_ROUTE -> "পছন্দের গান"
                 currentRoute == AppDestinations.ADD_SONG_ROUTE -> "নতুন গান যোগ করুন"
@@ -78,7 +111,9 @@ fun BanglaGanApp(songViewModel: SongViewModel) {
                 onSearchClick = {
                     songViewModel.searchSongs("")
                     navController.navigate(AppDestinations.searchRoute())
-                }
+                },
+                themeMode = themeMode,
+                onThemeToggle = onThemeToggle
             )
         },
         bottomBar = {

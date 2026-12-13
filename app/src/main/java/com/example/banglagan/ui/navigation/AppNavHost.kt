@@ -56,7 +56,16 @@ fun AppNavHost(
         composable(AppDestinations.STATISTICS_ROUTE) {
             StatisticsScreen(
                 songViewModel = songViewModel,
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStack() },
+                onArtistClick = { artistName ->
+                    navController.navigate(AppDestinations.songsByCategoryRoute("artist", artistName))
+                },
+                onEraClick = { era ->
+                    navController.navigate(AppDestinations.songsByCategoryRoute("era", era))
+                },
+                onGenreClick = { genre ->
+                    navController.navigate(AppDestinations.songsByCategoryRoute("genre", genre))
+                }
             )
         }
 
@@ -85,15 +94,37 @@ fun AppNavHost(
                 isLoadingSongDetail = false
             }
 
-            if (isLoadingSongDetail && songId != null) {
+            // React to the live song list so favourite toggles / edits in the
+            // detail page reflect immediately instead of a stale snapshot.
+            val allSongsState by songViewModel.songUiState.collectAsState()
+            val currentSong = allSongsState.allSongs.firstOrNull { it.id == songId }
+                ?: songDetailFromVM
+
+            if (isLoadingSongDetail && currentSong == null && songId != null) {
                 LoadingScreen()
-            } else if (songDetailFromVM != null) {
+            } else if (currentSong != null) {
                 SongDetailScreen(
-                    song = songDetailFromVM!!,
+                    song = currentSong,
                     songViewModel = songViewModel,
                     onArtistNameClick = { artistName ->
                         navController.navigate(AppDestinations.songsByCategoryRoute("artist", artistName.trim()))
-                    }
+                    },
+                    onLyricistClick = { lyricistName ->
+                        navController.navigate(AppDestinations.songsByCategoryRoute("lyricist", lyricistName.trim()))
+                    },
+                    onComposerClick = { composerName ->
+                        navController.navigate(AppDestinations.songsByCategoryRoute("composer", composerName.trim()))
+                    },
+                    onEraClick = { era ->
+                        navController.navigate(AppDestinations.songsByCategoryRoute("era", era.trim()))
+                    },
+                    onGenreClick = { genre ->
+                        navController.navigate(AppDestinations.songsByCategoryRoute("genre", genre.trim()))
+                    },
+                    onRelatedSongClick = { relatedId ->
+                        navController.navigate(AppDestinations.songDetailRoute(relatedId))
+                    },
+                    onNavigateBack = { navController.popBackStack() }
                 )
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -109,7 +140,9 @@ fun AppNavHost(
                 onSongClick = { songId -> navController.navigate(AppDestinations.songDetailRoute(songId)) },
                 onFavoriteToggle = { song -> songViewModel.toggleFavoriteStatus(song) },
                 onEraClick = { era -> navController.navigate(AppDestinations.songsByCategoryRoute("era", era)) },
-                onGenreClick = { genre -> navController.navigate(AppDestinations.songsByCategoryRoute("genre", genre)) }
+                onGenreClick = { genre -> navController.navigate(AppDestinations.songsByCategoryRoute("genre", genre)) },
+                emptyMessage = "কোনো পছন্দের গান নেই।",
+                emptySubMessage = "গানের পাশের হার্ট আইকনে চাপ দিলে এখানে জমা হবে।"
             )
         }
 
@@ -144,57 +177,87 @@ fun AppNavHost(
         }
 
         composable(AppDestinations.ARTIST_LIST_ROUTE) {
+            val allSongsForCounts by songViewModel.songUiState.collectAsState()
+            val counts = remember(allSongsForCounts.allSongs) {
+                allSongsForCounts.allSongs.mapNotNull { it.artistName?.takeIf { n -> n.isNotBlank() } }
+                    .groupingBy { it }.eachCount()
+            }
             GenericListScreen(
                 title = "শিল্পীর তালিকা",
                 itemsFlow = songViewModel.artists,
                 onItemClick = { artistName ->
                     navController.navigate(AppDestinations.songsByCategoryRoute("artist", artistName))
                 },
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                counts = counts
             )
         }
 
         composable(AppDestinations.LYRICIST_LIST_ROUTE) {
+            val allSongsForCounts by songViewModel.songUiState.collectAsState()
+            val counts = remember(allSongsForCounts.allSongs) {
+                allSongsForCounts.allSongs.mapNotNull { it.lyricist?.takeIf { n -> n.isNotBlank() } }
+                    .groupingBy { it }.eachCount()
+            }
             GenericListScreen(
                 title = "গীতিকারের তালিকা",
                 itemsFlow = songViewModel.lyricists,
                 onItemClick = { lyricistName ->
                     navController.navigate(AppDestinations.songsByCategoryRoute("lyricist", lyricistName))
                 },
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                counts = counts
             )
         }
 
         composable(AppDestinations.COMPOSER_LIST_ROUTE) {
+            val allSongsForCounts by songViewModel.songUiState.collectAsState()
+            val counts = remember(allSongsForCounts.allSongs) {
+                allSongsForCounts.allSongs.mapNotNull { it.composer?.takeIf { n -> n.isNotBlank() } }
+                    .groupingBy { it }.eachCount()
+            }
             GenericListScreen(
                 title = "সুরকারের তালিকা",
                 itemsFlow = songViewModel.composers,
                 onItemClick = { composerName ->
                     navController.navigate(AppDestinations.songsByCategoryRoute("composer", composerName))
                 },
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                counts = counts
             )
         }
 
         composable(AppDestinations.ERA_LIST_ROUTE) {
+            val allSongsForCounts by songViewModel.songUiState.collectAsState()
+            val counts = remember(allSongsForCounts.allSongs) {
+                allSongsForCounts.allSongs.mapNotNull { it.era?.takeIf { n -> n.isNotBlank() } }
+                    .groupingBy { it }.eachCount()
+            }
             GenericListScreen(
                 title = "যুগের তালিকা",
                 itemsFlow = songViewModel.eras,
                 onItemClick = { eraName ->
                     navController.navigate(AppDestinations.songsByCategoryRoute("era", eraName))
                 },
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                counts = counts
             )
         }
 
         composable(AppDestinations.GENRE_LIST_ROUTE) {
+            val allSongsForCounts by songViewModel.songUiState.collectAsState()
+            val counts = remember(allSongsForCounts.allSongs) {
+                allSongsForCounts.allSongs.mapNotNull { it.genre?.takeIf { n -> n.isNotBlank() } }
+                    .groupingBy { it }.eachCount()
+            }
             GenericListScreen(
                 title = "ধরনের তালিকা",
                 itemsFlow = songViewModel.genres,
                 onItemClick = { genreName ->
                     navController.navigate(AppDestinations.songsByCategoryRoute("genre", genreName))
                 },
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                counts = counts
             )
         }
 

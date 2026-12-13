@@ -37,6 +37,9 @@ class SongRepository(private val songDao: SongDao) {
     // একটি নির্দিষ্ট গান আইডি দিয়ে পাওয়ার ফাংশন
     fun getSongById(songId: Int): Flow<Song?> = songDao.getSongById(songId)
 
+    // সার্ভার সিঙ্কের জন্য ইতিমধ্যে সিঙ্ক করা গানগুলো
+    suspend fun getSyncedSongs(): List<Song> = songDao.getSyncedSongs()
+
     // ডেটাবেসে গান যোগ, আপডেট ও ডিলিট করার সাসপেন্ড ফাংশন
     suspend fun insertSong(song: Song) {
         songDao.insertSong(song)

@@ -1,11 +1,17 @@
 package com.example.banglagan.ui.song
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.banglagan.BuildConfig
 import com.example.banglagan.data.Song
 import com.example.banglagan.data.SongRepository
+import com.example.banglagan.data.v2.BanglaGanApiClient
+import com.example.banglagan.data.v2.BanglaGanSyncService
+import com.example.banglagan.data.v2.SyncResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.*
@@ -22,6 +28,25 @@ data class SongUiState(
     val totalEras: Int = 0,
     val totalGenres: Int = 0
 )
+
+/** Server-sync UI state (Web API backed by Neon -> local Room cache). */
+sealed interface SyncUiState {
+    data object Idle : SyncUiState
+    data class Running(val fetched: Int = 0, val total: Int = 0) : SyncUiState
+    data class Success(val result: SyncResult, val fetchedAt: Long) : SyncUiState
+    data class Error(val message: String) : SyncUiState
+}
+
+/**
+ * Server base URL resolution: user override from prefs wins, otherwise the
+ * build-time default (BuildConfig.API_BASE_URL, default vercel deployment).
+ */
+fun resolveApiBaseUrl(context: Context): String {
+    val prefs = context.getSharedPreferences("banglagan_prefs", Context.MODE_PRIVATE)
+    val override = prefs.getString("api_base_url", null)?.trim()?.trimEnd('/')
+    if (!override.isNullOrEmpty()) return override
+    return BuildConfig.API_BASE_URL.trim().trimEnd('/')
+}
 
 data class SongStats(
     val songCount: Int = 0,
@@ -107,10 +132,18 @@ class SongViewModel(private val repository: SongRepository) : ViewModel() {
         .debounce(300)
         .distinctUntilChanged()
         .flatMapLatest { query ->
-            if (query.isBlank()) {
-                flowOf(emptyList())
-            } else {
-                repository.searchSongs(query)
+            // Multi-token search: "রবীন্দ্রনাথ পূজা" must contain every token
+            // (each token may match a different field), intersected by song id.
+            val tokens = query.trim().split(Regex("\\s+"))
+                .filter { it.isNotEmpty() }
+                .map { normalizeSearchToken(it) }
+            when {
+                tokens.isEmpty() -> flowOf(emptyList())
+                tokens.size == 1 -> repository.searchSongs(tokens.first())
+                else -> combine(tokens.map { repository.searchSongs(it) }) { lists ->
+                    val otherIds = lists.drop(1).map { list -> list.map { it.id }.toSet() }
+                    lists.first().filter { song -> otherIds.all { song.id in it } }
+                }
             }
         }
         .catch { emit(emptyList()) }
@@ -197,9 +230,115 @@ class SongViewModel(private val repository: SongRepository) : ViewModel() {
         _currentSearchQuery.value = query
     }
 
+    //region Server sync (Web API/Neon -> Room cache)
+
+    private val syncService = BanglaGanSyncService(repository)
+    private val enrichedWorkIds = mutableSetOf<String>()
+
+    private val _syncState = MutableStateFlow<SyncUiState>(SyncUiState.Idle)
+    val syncState: StateFlow<SyncUiState> = _syncState.asStateFlow()
+
+    /** Manual sync from the home screen. Safe to call repeatedly. */
+    fun syncFromServer(context: Context) {
+        if (_syncState.value is SyncUiState.Running) return
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            _syncState.value = SyncUiState.Running()
+            try {
+                val baseUrl = resolveApiBaseUrl(appContext)
+                if (baseUrl.isBlank()) {
+                    _syncState.value = SyncUiState.Error(
+                        "সার্ভারের ঠিকানা সেট করা হয়নি। নিচের ঘরে ঠিকানা দিয়ে আবার চেষ্টা করুন।"
+                    )
+                    return@launch
+                }
+                val client = BanglaGanApiClient(baseUrl)
+                val works = client.fetchAllWorks { fetched, total ->
+                    _syncState.value = SyncUiState.Running(fetched = fetched, total = total)
+                }
+                val result = syncService.syncWorks(works)
+                val now = System.currentTimeMillis()
+                appContext.getSharedPreferences("banglagan_prefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .putLong("last_sync_at", now)
+                    .putString(
+                        "last_sync_summary",
+                        "নতুন ${result.inserted}টি, আপডেট ${result.updated}টি"
+                    )
+                    .apply()
+                _syncState.value = SyncUiState.Success(result = result, fetchedAt = now)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("SongViewModel", "Server sync failed", e)
+                _syncState.value = SyncUiState.Error(
+                    "সিঙ্ক করা যায়নি — ইন্টারনেট সংযোগ ও সার্ভারের ঠিকানা পরীক্ষা করুন। (${e.message ?: "ত্রুটি"})"
+                )
+            }
+        }
+    }
+
+    /** On launch: sync if never synced or the last sync is older than a day. */
+    fun maybeAutoSync(context: Context) {
+        if (_syncState.value is SyncUiState.Running) return
+        val prefs = context.applicationContext
+            .getSharedPreferences("banglagan_prefs", Context.MODE_PRIVATE)
+        val lastSyncAt = prefs.getLong("last_sync_at", 0L)
+        val dayMs = 24L * 60L * 60L * 1000L
+        if (lastSyncAt <= 0L || System.currentTimeMillis() - lastSyncAt > dayMs) {
+            syncFromServer(context)
+        }
+    }
+
+    /**
+     * Lazily enrich one synced song with singer names, official links and
+     * full lyrics (public-domain only) from the work detail endpoint.
+     * Fails silently offline and can be retried on the next open.
+     */
+    fun enrichSong(context: Context, song: Song) {
+        val externalId = song.externalId?.takeIf { it.isNotBlank() } ?: return
+        if (!enrichedWorkIds.add(externalId)) return
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            try {
+                val baseUrl = resolveApiBaseUrl(appContext)
+                if (baseUrl.isBlank()) {
+                    enrichedWorkIds.remove(externalId)
+                    return@launch
+                }
+                val enriched = BanglaGanApiClient(baseUrl).fetchWorkDetail(externalId)
+                    ?: run {
+                        enrichedWorkIds.remove(externalId)
+                        return@launch
+                    }
+                val current = repository.getSongById(song.id).firstOrNull() ?: song
+                syncService.applyEnrichment(current, enriched)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                enrichedWorkIds.remove(externalId)
+            }
+        }
+    }
+
+    //endregion
+
     fun loadSongsForCategory(categoryType: String, categoryName: String) {
         _selectedCategoryType.value = categoryType
         _selectedCategoryName.value = categoryName
+    }
+}
+
+/** Bengali digits typed in search ("১৯০৫") should match the stored year (1905). */
+fun normalizeSearchToken(token: String): String = buildString(token.length) {
+    for (ch in token) {
+        append(
+            when (ch) {
+                '০' -> '0'; '১' -> '1'; '২' -> '2'; '৩' -> '3'; '৪' -> '4'
+                '৫' -> '5'; '৬' -> '6'; '৭' -> '7'; '৮' -> '8'; '৯' -> '9'
+                else -> ch
+            }
+        )
     }
 }
 
