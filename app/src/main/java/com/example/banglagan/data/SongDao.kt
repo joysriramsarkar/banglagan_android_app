@@ -23,6 +23,22 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE external_id IS NOT NULL")
     suspend fun getSyncedSongs(): List<Song>
 
+    // সিঙ্কের জন্য হালকা projection: পুরো লিরিক্স টেক্সট লোড না করে মেলানো যায়
+    @Query(
+        "SELECT id AS id, external_id AS externalId, is_favorite AS isFavorite, " +
+            "artist_name AS artistName, audio_url AS audioUrl, video_url AS videoUrl, " +
+            "LENGTH(COALESCE(lyrics, '')) AS lyricsLength, notes AS notes " +
+            "FROM songs WHERE external_id IS NOT NULL"
+    )
+    suspend fun getSyncedSongRefs(): List<SyncedSongRef>
+
+    @Query("SELECT * FROM songs WHERE id = :songId")
+    suspend fun getSongByIdOnce(songId: Int): Song?
+
+    // Batch update (একটি transaction-এ সব row) — sync-এ per-row loop এর বদলে
+    @Update
+    suspend fun updateSongs(songs: List<Song>)
+
     // একটি নতুন গান যোগ করার জন্য
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSong(song: Song)
@@ -125,3 +141,15 @@ interface SongDao {
     fun getTopArtists(): Flow<List<String>>
 
 }
+
+/** Sync-মেলানোর জন্য হালকা তথ্য — লিরিক্সের পুরো টেক্সট ছাড়াই। */
+data class SyncedSongRef(
+    val id: Int,
+    val externalId: String,
+    val isFavorite: Boolean,
+    val artistName: String?,
+    val audioUrl: String?,
+    val videoUrl: String?,
+    val lyricsLength: Int,
+    val notes: String?
+)

@@ -128,24 +128,20 @@ class SongViewModel(private val repository: SongRepository) : ViewModel() {
     private val _currentSearchQuery = MutableStateFlow("")
     val currentSearchQuery: StateFlow<String> = _currentSearchQuery.asStateFlow()
 
-    val searchResults: StateFlow<List<Song>> = _currentSearchQuery
-        .debounce(300)
-        .distinctUntilChanged()
-        .flatMapLatest { query ->
-            // Multi-token search: "রবীন্দ্রনাথ পূজা" must contain every token
-            // (each token may match a different field), intersected by song id.
-            val tokens = query.trim().split(Regex("\\s+"))
-                .filter { it.isNotEmpty() }
-                .map { normalizeSearchToken(it) }
-            when {
-                tokens.isEmpty() -> flowOf(emptyList())
-                tokens.size == 1 -> repository.searchSongs(tokens.first())
-                else -> combine(tokens.map { repository.searchSongs(it) }) { lists ->
-                    val otherIds = lists.drop(1).map { list -> list.map { it.id }.toSet() }
-                    lists.first().filter { song -> otherIds.all { song.id in it } }
-                }
-            }
-        }
+    /**
+     * In-memory Bengali-aware search over the full local catalogue:
+     * NFC/digit normalization on both sides, token-AND semantics,
+     * relevance scoring and typo tolerance (see SearchNormalizer).
+     * The catalogue is small (a few thousand rows), so this stays fast
+     * while fixing LIKE-based matching's normalization blind spots.
+     */
+    val searchResults: StateFlow<List<Song>> = combine(
+        _currentSearchQuery.debounce(300).distinctUntilChanged(),
+        repository.allSongs
+    ) { query, songs ->
+        if (query.isBlank()) emptyList()
+        else com.example.banglagan.utils.SearchNormalizer.searchSongs(songs, query)
+    }
         .catch { emit(emptyList()) }
         .stateIn(
             scope = viewModelScope,
@@ -252,6 +248,14 @@ class SongViewModel(private val repository: SongRepository) : ViewModel() {
                     )
                     return@launch
                 }
+                // Release builds only talk HTTPS (cleartext is debug-only,
+                // for local dev servers — see src/debug/AndroidManifest.xml).
+                if (!BuildConfig.DEBUG && baseUrl.startsWith("http://", ignoreCase = true)) {
+                    _syncState.value = SyncUiState.Error(
+                        "Release বিল্ডে শুধু HTTPS সার্ভার ব্যবহার করা যাবে। সার্ভারের ঠিকানা পরীক্ষা করুন।"
+                    )
+                    return@launch
+                }
                 val client = BanglaGanApiClient(baseUrl)
                 val works = client.fetchAllWorks { fetched, total ->
                     _syncState.value = SyncUiState.Running(fetched = fetched, total = total)
@@ -329,18 +333,13 @@ class SongViewModel(private val repository: SongRepository) : ViewModel() {
     }
 }
 
-/** Bengali digits typed in search ("১৯০৫") should match the stored year (1905). */
-fun normalizeSearchToken(token: String): String = buildString(token.length) {
-    for (ch in token) {
-        append(
-            when (ch) {
-                '০' -> '0'; '১' -> '1'; '২' -> '2'; '৩' -> '3'; '৪' -> '4'
-                '৫' -> '5'; '৬' -> '6'; '৭' -> '7'; '৮' -> '8'; '৯' -> '9'
-                else -> ch
-            }
-        )
-    }
-}
+/**
+ * Back-compat wrapper: full normalization (NFC, Bengali digits, case,
+ * punctuation) now lives in [com.example.banglagan.utils.SearchNormalizer].
+ * Bengali digits typed in search ("১৯০৫") match the stored year (1905).
+ */
+fun normalizeSearchToken(token: String): String =
+    com.example.banglagan.utils.SearchNormalizer.normalize(token)
 
 class SongViewModelFactory(private val repository: SongRepository) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {

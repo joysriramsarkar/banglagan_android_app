@@ -53,6 +53,12 @@ data class Song(
     val notes: String? = null,
 
     @ColumnInfo(name = "external_id") // Web API / Neon work ID (যেমন WORK000001); লোকাল গানে null
-    val externalId: String? = null
+    val externalId: String? = null,
+
+    @ColumnInfo(name = "copyright_status") // public / expired / restricted / pending_review (সার্ভার থেকে)
+    val copyrightStatus: String? = null,
+
+    @ColumnInfo(name = "verification_status") // verified ইত্যাদি তথ্যের যাচাই অবস্থা (সার্ভার থেকে)
+    val verificationStatus: String? = null
 )
 

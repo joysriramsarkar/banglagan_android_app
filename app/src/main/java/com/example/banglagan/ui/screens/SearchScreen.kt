@@ -48,7 +48,7 @@ private fun songMatchesField(song: Song, query: String, field: SearchField): Boo
         SearchField.COMPOSER -> song.composer
         SearchField.ALL -> null
     } ?: return false
-    val haystack = value.lowercase()
+    val haystack = com.example.banglagan.utils.SearchNormalizer.normalize(value)
     return query.trim().lowercase().split(Regex("\\s+"))
         .filter { it.isNotEmpty() }
         .all { token -> haystack.contains(normalizeSearchToken(token)) }

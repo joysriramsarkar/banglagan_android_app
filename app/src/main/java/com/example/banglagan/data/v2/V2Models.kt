@@ -9,6 +9,8 @@ package com.example.banglagan.data.v2
  */
 data class WorkDto(
     val id: String,
+    /** Stable internal UUID from the API (public `id` stays the cross-repo key). */
+    val uuid: String? = null,
     val title_bn: String,
     val title_en: String? = null,
     val slug: String,
@@ -18,6 +20,7 @@ data class WorkDto(
     val genre: List<String> = emptyList(),
     val lyrics_preview: String? = null,
     val copyright_status: String? = null,
+    val verification_status: String? = null,
     val subtype: String? = null,
     val parjaay_category: String? = null,
     val subjects: List<String> = emptyList(),
@@ -55,5 +58,6 @@ data class EnrichedWork(
     val videoUrl: String? = null,
     /** Full lyrics when public-domain, otherwise the preview text. */
     val lyricsText: String? = null,
-    val lyricsIsPreview: Boolean = false
+    val lyricsIsPreview: Boolean = false,
+    val copyrightStatus: String? = null
 )

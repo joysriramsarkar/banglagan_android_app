@@ -40,6 +40,12 @@ class SongRepository(private val songDao: SongDao) {
     // সার্ভার সিঙ্কের জন্য ইতিমধ্যে সিঙ্ক করা গানগুলো
     suspend fun getSyncedSongs(): List<Song> = songDao.getSyncedSongs()
 
+    suspend fun getSyncedSongRefs(): List<SyncedSongRef> = songDao.getSyncedSongRefs()
+
+    suspend fun getSongByIdOnce(songId: Int): Song? = songDao.getSongByIdOnce(songId)
+
+    suspend fun updateSongs(songs: List<Song>) = songDao.updateSongs(songs)
+
     // ডেটাবেসে গান যোগ, আপডেট ও ডিলিট করার সাসপেন্ড ফাংশন
     suspend fun insertSong(song: Song) {
         songDao.insertSong(song)

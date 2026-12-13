@@ -31,6 +31,7 @@ import com.example.banglagan.data.Song
 import com.example.banglagan.ui.components.*
 import com.example.banglagan.ui.song.SongViewModel
 import com.example.banglagan.ui.theme.BanglaAmberText
+import com.example.banglagan.ui.theme.BanglaEmeraldText
 import com.example.banglagan.ui.theme.BanglaRoseText
 import com.example.banglagan.utils.toBanglaString
 
@@ -47,6 +48,7 @@ private data class Credit(
  * from the browser: share, copy lyrics, font-size control, audio/video
  * links, related songs and delete (backed by the existing ViewModel).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SongDetailScreen(
     song: Song,
@@ -281,6 +283,31 @@ fun SongDetailScreen(
                             textDecoration = if (heroArtist != null)
                                 TextDecoration.Underline else null
                         )
+                    }
+
+                    // Rights / verification badges (mirrors web song page)
+                    val status = song.copyrightStatus?.lowercase()
+                    if (status != null || song.verificationStatus == "verified") {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            when (status) {
+                                null -> Unit
+                                "public", "expired" -> PillBadge(
+                                    text = "উন্মুক্ত লিরিক্স (Public Domain)",
+                                    tint = BanglaEmeraldText
+                                )
+                                "restricted", "pending_review" -> PillBadge(
+                                    text = "কপিরাইট সংরক্ষিত — প্রিভিউ",
+                                    tint = BanglaAmberText
+                                )
+                                else -> PillBadge(text = "কপিরাইট: $status")
+                            }
+                            if (song.verificationStatus == "verified") {
+                                PillBadge(text = "যাচাইকৃত তথ্য")
+                            }
+                        }
                     }
                 }
             }
