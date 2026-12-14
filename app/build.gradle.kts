@@ -3,7 +3,6 @@ plugins {
     alias(libs.plugins.kotlin.android)
     // alias(libs.plugins.kotlin.compose) // You might have this via libs, or directly
     id("org.jetbrains.kotlin.plugin.compose") // Ensure you have the compose plugin
-    alias(libs.plugins.google.android.libraries.mapsplatform.secrets.gradle.plugin)
     id("kotlin-kapt")
 }
 
